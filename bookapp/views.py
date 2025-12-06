@@ -2,11 +2,14 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from django.views.decorators.csrf import csrf_exempt
+from django.utils.decorators import method_decorator
 
 from .models import Topic, QuizQuestion
 from .serializers import TopicSerializer, TopicStatusSerializer
 
 
+@method_decorator(csrf_exempt, name="dispatch")
 class TopicViewSet(viewsets.ModelViewSet):
     """
     Provides read/write operations over Topic resources and handles
@@ -15,29 +18,25 @@ class TopicViewSet(viewsets.ModelViewSet):
 
     queryset = Topic.objects.all()
     serializer_class = TopicSerializer
-    http_method_names = ["get", "put", "patch", "head", "options"]
+
+    # POST ishlashi uchun POST ham bu yerga qo‘shilishi shart!
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
     def get_serializer_class(self):
-        # Detail update (PUT/PATCH) sahifasida faqat status maydonini ko'rsatamiz.
         if self.action in ["update", "partial_update"]:
             return TopicStatusSerializer
         return TopicSerializer
 
     def perform_create(self, serializer):
-        # Yangi topic har doim boshlang'ich holatda (status=0) yaratiladi.
         serializer.save(status=0)
 
     def perform_update(self, serializer):
         topic = serializer.instance
         requested_status = serializer.validated_data.get("status", topic.status)
 
-        # Faqat status maydonini boshqaramiz (TopicStatusSerializer)
-        # Agar oldingi topiclar tugallanmagan bo'lsa, xato qaytarmaymiz,
-        # shunchaki statusni o'zgartirmaymiz.
         if requested_status == 1 and topic.status != 1:
             can_complete = self._ensure_previous_topics_completed(topic)
             if not can_complete:
-                # Oldingi topiclar hali 1 emas – holatni o'zgartirmaymiz.
                 serializer.validated_data["status"] = topic.status
                 serializer.save()
                 return
@@ -45,14 +44,13 @@ class TopicViewSet(viewsets.ModelViewSet):
         serializer.save()
 
     @action(detail=True, methods=["post"], url_path="complete_quiz")
+    @csrf_exempt
     def complete_quiz(self, request, pk=None):
         topic = self.get_object()
 
         if not topic.has_quiz:
             raise ValidationError({"detail": "This topic does not contain a quiz."})
 
-        # Agar oldingi topiclar hali tugallanmagan bo'lsa, xato emas,
-        # faqat bu topicni ham tugallangan deb belgilamaymiz.
         if not self._ensure_previous_topics_completed(topic):
             return Response(
                 {
@@ -75,12 +73,7 @@ class TopicViewSet(viewsets.ModelViewSet):
         return Response({"topic": serializer.data, "score": score}, status=status.HTTP_200_OK)
 
     def _ensure_previous_topics_completed(self, topic: Topic) -> bool:
-        """
-        Oldingi topiclar (id < current.id) hammasi status=1 bo'lgan-bo'lmaganini
-        tekshiradi. True – hammasi tugallangan, False – hali tugallanmaganlari bor.
-        """
-        has_incomplete = Topic.objects.filter(id__lt=topic.id, status__lt=1).exists()
-        return not has_incomplete
+        return not Topic.objects.filter(id__lt=topic.id, status__lt=1).exists()
 
     def _calculate_score(self, topic: Topic, payload: dict) -> float:
         answers = payload.get("answers")
@@ -94,21 +87,18 @@ class TopicViewSet(viewsets.ModelViewSet):
             if score is None:
                 raise ValidationError({"detail": "Provide answers or score to validate quiz."})
             try:
-                score_value = float(score)
-            except (TypeError, ValueError) as exc:
-                raise ValidationError({"detail": "Score must be a number."}) from exc
-            return score_value
+                return float(score)
+            except (TypeError, ValueError):
+                raise ValidationError({"detail": "Score must be a number."})
 
         if not isinstance(answers, list):
             raise ValidationError({"detail": "Answers must be provided as a list."})
 
         total_questions = questions.count()
         correct_answers = 0
+
         for idx, question in enumerate(questions):
             if idx < len(answers) and str(answers[idx]).lower() == question.correct_option:
                 correct_answers += 1
-
-        if total_questions == 0:
-            raise ValidationError({"detail": "Quiz is not properly configured."})
 
         return (correct_answers / total_questions) * 100
