@@ -4,17 +4,26 @@ from .models import Topic, QuizQuestion
 
 
 class QuizQuestionSerializer(serializers.ModelSerializer):
+    a = serializers.SerializerMethodField()
+    b = serializers.SerializerMethodField()
+    c = serializers.SerializerMethodField()
+    d = serializers.SerializerMethodField()
+
     class Meta:
         model = QuizQuestion
-        fields = [
-            "id",
-            "question",
-            "option_a",
-            "option_b",
-            "option_c",
-            "option_d",
-            "correct_option",
-        ]
+        fields = ["question", "a", "b", "c", "d"]
+
+    def get_a(self, obj):
+        return {"text": obj.option_a, "isTrue": str(obj.correct_option == 'a').lower()}
+
+    def get_b(self, obj):
+        return {"text": obj.option_b, "isTrue": str(obj.correct_option == 'b').lower()}
+
+    def get_c(self, obj):
+        return {"text": obj.option_c, "isTrue": str(obj.correct_option == 'c').lower()}
+
+    def get_d(self, obj):
+        return {"text": obj.option_d, "isTrue": str(obj.correct_option == 'd').lower()}
 
 
 class TopicSerializer(serializers.ModelSerializer):

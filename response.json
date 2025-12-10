@@ -1,0 +1,19 @@
+{
+  "question": "Pythonda massiv ichidagi barcha elementlarga bir xil amaliyotni qo'llash uchun tez-tez ishlatiladigan funktsiya nima?",
+  "a": {
+    "text": "filter()",
+    "isTrue": "false"
+  },
+  "b": {
+    "text": "reduce()",
+    "isTrue": "false"
+  },
+  "c": {
+    "text": "map()",
+    "isTrue": "true"
+  },
+  "d": {
+    "text": "sort()",
+    "isTrue": "false"
+  }
+}
